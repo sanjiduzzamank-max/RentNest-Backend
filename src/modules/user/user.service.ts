@@ -1,82 +1,72 @@
-import {prisma} from "../../lib/prisma";
+import { prisma } from "../../lib/prisma";
 import { UpdateProfilePayload } from "./user.interface";
 
-
-const getMyProfileFromDB = async (userId:string)=>{
-
+const getMyProfileFromDB = async (userId: string) => {
     const user = await prisma.user.findUniqueOrThrow({
-        where : {id : userId},
-        omit : {
-            password : true
-        },
-        include : {
-            profile : true
-        }
+        where: { id: userId },
+        omit: { password: true },
+        include: { profile: true }
     });
-
-     console.log("ME USER:", user);
 
     return user;
+};
 
-}
-
-
-const updateMyProfileInDB = async (userId : string, payload:UpdateProfilePayload)=>{
-
-    const {name, email, profilePhoto, bio}=payload;
+const updateMyProfileInDB = async (
+    userId: string,
+    payload: UpdateProfilePayload
+) => {
+    const { name, email, profilePhoto, bio } = payload;
 
     if (email) {
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        email,
-        NOT: {
-          id: userId,
-        },
-      },
-    });
+        const existingUser = await prisma.user.findFirst({
+            where: {
+                email,
+                NOT: { id: userId }
+            }
+        });
 
+        if (existingUser) {
+            throw new Error("User with this email already exists");
+        }
+    }
 
-    if(existingUser) {
-      throw new Error("User with this email already exists");
-      }
-     }
-
-    const updatedUser = await prisma.user.update({
-        where : { id : userId},
-
-        data : {
+    return await prisma.user.update({
+        where: { id: userId },
+        data: {
             name,
             email,
-            profile:{
-        upsert:{
-           update:{
-            profilePhoto,
-            bio
-          },
-         create:{
-            profilePhoto,
-            bio
-           }
-          }
-         }
-
+            profile: {
+                upsert: {
+                    update: { profilePhoto, bio },
+                    create: { profilePhoto, bio }
+                }
+            }
         },
+        omit: { password: true },
+        include: { profile: true }
+    });
+};
 
-        omit : {
-            password : true
-        },
-
-        include : {
-            profile : true
+const getMyProfileStatsFromDB = async (userId: string) => {
+    const user = await prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: {
+            _count: {
+                select: {
+                    properties: true,
+                    rentalRequests: true,
+                    payments: true,
+                    reviews: true
+                }
+            }
         }
-    })
+    });
 
-    return updatedUser;
-}
-
-
+    return user._count;
+};
 
 export const userService = {
     getMyProfileFromDB,
-    updateMyProfileInDB
-}
+    updateMyProfileInDB,
+    getMyProfileStatsFromDB
+};
